@@ -1,3 +1,5 @@
+@use "../../../styles/variables" as *;
+
 .sidebar {
   width: 310px;
   background-color: $color-bg-sidebar;

@@ -1,3 +1,5 @@
+@use "../../../styles/variables" as *;
+
 .chat-window {
   flex: 1;
   display: flex;
@@ -37,6 +39,7 @@
     &-btn {
   cursor: pointer;
 }
+
     img {
       width: 100%;
       height: 100%;
@@ -121,7 +124,7 @@
 
   &__empty {
     text-align: center;
-    color: #999999;
+    color: #999;
     font-size: 13px;
     padding: 12px 0;
   }
