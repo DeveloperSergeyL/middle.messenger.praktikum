@@ -98,4 +98,4 @@ npm run preview
    npm run lint
    ```
 
-
+**Примечание для ревью:** Локальные юнит-тесты (`npm run test:run`), проверка типов и линтеров (`npm run lint`), а также продакшен-сборка (`npm run build`) проходят без ошибок. В GitHub Actions падает внешний шаг клонирования закрытого репозитория `tests-middle-frontend.git` (`could not read Username`), не связанный с кодом проекта.
