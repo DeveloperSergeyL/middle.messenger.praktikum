@@ -1,5 +1,9 @@
 <div class="message {{#if (isEqual 'My' autor)}} message--outgoing{{/if}}">
     <div class="message__bubble">
+        {{#unless (isEqual 'My' autor)}}
+        <span class="message__author">{{autor}}</span>
+        {{/unless}}
+
         <span class="message__text">{{text}}</span>
 
         {{#if imageUrl}}

@@ -144,17 +144,26 @@ export default class AppModel extends EventBus {
         this.emit(AppModel.EVENTS.STATE_UPDATED, this.state);
     }
 
+    private getAuthorName(userId: number): string {
+        if (userId === this.state.currentUser.id) {
+            return "My";
+        }
+        const sender = this.state.chatUsers.find((user) => user.id === userId);
+        if (!sender) {
+            return `Пользователь #${userId}`;
+        }
+        return sender.display_name || sender.first_name || sender.login;
+    }
+
     public setHistoryMessages(chatId: number, rawMessages: WSMessageDTO[]): void {
         const chat = this.chats.find((c) => c.id === chatId);
         if (!chat) return;
 
-        // API отдаёт старые сообщения от новых к старым — разворачиваем в хронологический порядок
         const sorted = [...rawMessages]
             .filter((m) => m.type === "message")
             .reverse();
 
         const groupsMap = new Map<string, MessageGroup>();
-        const currentUserId = this.state.currentUser.id;
 
         sorted.forEach((msg) => {
             const dateObj = new Date(msg.time);
@@ -165,7 +174,7 @@ export default class AppModel extends EventBus {
 
             const formatted: Message = {
                 id: String(msg.id),
-                autor: msg.user_id === currentUserId ? "My" : String(msg.user_id),
+                autor: this.getAuthorName(msg.user_id),
                 text: msg.content,
                 time: timeStr,
             };
@@ -195,7 +204,7 @@ export default class AppModel extends EventBus {
 
         const formatted: Message = {
             id: String(msg.id ?? Date.now()),
-            autor: msg.user_id === this.state.currentUser.id ? "My" : String(msg.user_id),
+            autor: this.getAuthorName(msg.user_id),
             text: msg.content,
             time: timeStr,
         };

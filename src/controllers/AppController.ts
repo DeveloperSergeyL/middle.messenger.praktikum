@@ -271,6 +271,8 @@ export default class AppController {
         this.socket = null;
         this.activeSocketChatId = chatId;
 
+        await this.loadChatUsers(chatId);
+
         try {
             const { token } = await this.chatsAPI.getToken(chatId);
             const wsUrl = `wss://ya-praktikum.tech/ws/chats/${userId}/${chatId}/${token}`;
@@ -336,9 +338,8 @@ export default class AppController {
     public async loadChatUsers(chatId: number): Promise<void> {
         try {
             const users = await this.chatsAPI.getChatUsers(chatId);
-            const currentLogin = this.model.getState().currentUser.login;
             this.model.setState({
-                chatUsers: users.filter((u) => u.login !== currentLogin),
+                chatUsers: users,
             });
         } catch (error) {
             this.getErrorReason(error, "Не удалось загрузить участников чата");

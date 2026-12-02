@@ -5,6 +5,14 @@
   width: 100%;
   justify-content: flex-start;
 
+  &__author {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: $color-accent-blue;
+  margin-bottom: 4px;
+}
+
   .message__bubble {
     background-color: $color-bubble-incoming;
     border-radius: 0 12px 12px;
