@@ -1,6 +1,7 @@
 import EventBus from "../core/EventBus";
-import { AppState, Chat, ChatDTO, User, UserDTO } from "../types";
+import { AppState, Chat, ChatDTO, User, UserDTO, Message, MessageGroup, WSMessageDTO } from "../types";
 import { BASE_URL } from "../utils/HTTPTransport";
+
 
 const RESOURCES_URL = `${BASE_URL}/resources`;
 
@@ -57,6 +58,7 @@ export default class AppModel extends EventBus {
 
     public mapUserDTO(dto: UserDTO): User {
         return {
+            id: dto.id,
             email: dto.email,
             login: dto.login,
             first_name: dto.first_name,
@@ -141,4 +143,80 @@ export default class AppModel extends EventBus {
 
         this.emit(AppModel.EVENTS.STATE_UPDATED, this.state);
     }
+
+    private getAuthorName(userId: number): string {
+        if (userId === this.state.currentUser.id) {
+            return "My";
+        }
+        const sender = this.state.chatUsers.find((user) => user.id === userId);
+        if (!sender) {
+            return `Пользователь #${userId}`;
+        }
+        return sender.display_name || sender.first_name || sender.login;
+    }
+
+    public setHistoryMessages(chatId: number, rawMessages: WSMessageDTO[]): void {
+        const chat = this.chats.find((c) => c.id === chatId);
+        if (!chat) return;
+
+        const sorted = [...rawMessages]
+            .filter((m) => m.type === "message")
+            .reverse();
+
+        const groupsMap = new Map<string, MessageGroup>();
+
+        sorted.forEach((msg) => {
+            const dateObj = new Date(msg.time);
+            const dateStr = dateObj.toLocaleDateString("ru-RU");
+            const timeStr = `${String(dateObj.getHours()).padStart(2, "0")}:${String(
+                dateObj.getMinutes()
+            ).padStart(2, "0")}`;
+
+            const formatted: Message = {
+                id: String(msg.id),
+                autor: this.getAuthorName(msg.user_id),
+                text: msg.content,
+                time: timeStr,
+            };
+
+            const existingGroup = groupsMap.get(dateStr);
+            if (existingGroup) {
+                existingGroup.list.push(formatted);
+            } else {
+                groupsMap.set(dateStr, { date: dateStr, list: [formatted] });
+            }
+        });
+
+        chat.messages = Array.from(groupsMap.values());
+        this.emit(AppModel.EVENTS.STATE_UPDATED, this.state);
+    }
+
+    public addIncomingMessage(chatId: number, msg: WSMessageDTO): void {
+        if (msg.type !== "message") return;
+        const chat = this.chats.find((c) => c.id === chatId);
+        if (!chat) return;
+
+        const dateObj = new Date(msg.time || Date.now());
+        const dateStr = dateObj.toLocaleDateString("ru-RU");
+        const timeStr = `${String(dateObj.getHours()).padStart(2, "0")}:${String(
+            dateObj.getMinutes()
+        ).padStart(2, "0")}`;
+
+        const formatted: Message = {
+            id: String(msg.id ?? Date.now()),
+            autor: this.getAuthorName(msg.user_id),
+            text: msg.content,
+            time: timeStr,
+        };
+
+        const lastGroup = chat.messages[chat.messages.length - 1];
+        if (lastGroup && lastGroup.date === dateStr) {
+            lastGroup.list.push(formatted);
+        } else {
+            chat.messages.push({ date: dateStr, list: [formatted] });
+        }
+
+        this.emit(AppModel.EVENTS.STATE_UPDATED, this.state);
+    }
+
 }

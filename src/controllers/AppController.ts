@@ -4,12 +4,14 @@ import AuthAPI from "../api/AuthAPI";
 import UserAPI from "../api/UserAPI";
 import ChatsAPI from "../api/ChatsAPI";
 import { HTTPError } from "../utils/HTTPTransport";
+import WSTransport, { WSTransportEvents } from "../utils/WSTransport";
 import {
     AppState,
     SignInData,
     SignUpData,
     UpdatePasswordData,
     UpdateProfileData,
+    WSMessageDTO,
 } from "../types";
 
 export default class AppController {
@@ -18,6 +20,9 @@ export default class AppController {
     private authAPI = new AuthAPI();
     private userAPI = new UserAPI();
     private chatsAPI = new ChatsAPI();
+    private socket: WSTransport | null = null;
+    private activeSocketChatId: number | null = null;
+
 
     constructor(model: AppModel, router: Router) {
         this.model = model;
@@ -123,6 +128,10 @@ export default class AppController {
         try {
             await this.authAPI.logout();
         } finally {
+            this.socket?.close();
+            this.socket = null;
+            this.activeSocketChatId = null;
+
             this.model.setState({
                 isAuth: false,
                 activeChatId: null,
@@ -239,19 +248,98 @@ export default class AppController {
     }
 
     public handleStateChange(newState: Partial<AppState>): void {
+        const prevChatId = Number(this.model.getState().activeChatId);
         this.model.setState(newState);
+
+        if (newState.activeChatId !== undefined) {
+            const nextChatId = Number(newState.activeChatId);
+            if (nextChatId && nextChatId !== prevChatId) {
+                void this.connectToChat(nextChatId);
+            }
+        }
+    }
+
+    public async connectToChat(chatId: number): Promise<void> {
+        const userId = this.model.getState().currentUser.id;
+        if (!userId || !chatId) return;
+
+        if (this.activeSocketChatId === chatId && this.socket) {
+            return;
+        }
+
+        this.socket?.close();
+        this.socket = null;
+        this.activeSocketChatId = chatId;
+
+        await this.loadChatUsers(chatId);
+
+        try {
+            const { token } = await this.chatsAPI.getToken(chatId);
+            const wsUrl = `wss://ya-praktikum.tech/ws/chats/${userId}/${chatId}/${token}`;
+            const transport = new WSTransport(wsUrl);
+
+            transport.on(WSTransportEvents.Message, (data: unknown) => {
+                if (Array.isArray(data)) {
+                    this.model.setHistoryMessages(chatId, data as WSMessageDTO[]);
+                } else if (data && typeof data === "object") {
+                    this.model.addIncomingMessage(chatId, data as WSMessageDTO);
+                    void this.loadChats();
+                }
+            });
+
+            transport.on(WSTransportEvents.Error, () => {
+                this.model.setState({
+                    activeModal: "error-info",
+                    modalError: "Ошибка соединения с чатом. Попробуйте обновить страницу.",
+                });
+            });
+
+            await transport.connect();
+            this.socket = transport;
+
+            transport.send({
+                content: "0",
+                type: "get old",
+            });
+        } catch (error) {
+            const reason = this.getErrorReason(error, "Не удалось подключиться к чату");
+            this.model.setState({
+                activeModal: "error-info",
+                modalError: reason,
+            });
+        }
     }
 
     public handleSendMessage(chatId: number, text: string): void {
-        this.model.addMessage(chatId, text);
+        if (!this.socket || this.activeSocketChatId !== chatId) {
+            void this.connectToChat(chatId).then(() => {
+                this.socket?.send({
+                    content: text,
+                    type: "message",
+                });
+            });
+            return;
+        }
+
+        try {
+            this.socket.send({
+                content: text,
+                type: "message",
+            });
+        } catch {
+            this.model.setState({
+                activeModal: "error-info",
+                modalError: "Соединение потеряно. Не удалось отправить сообщение.",
+            });
+        }
     }
+
 
     public async loadChatUsers(chatId: number): Promise<void> {
         try {
             const users = await this.chatsAPI.getChatUsers(chatId);
-            const currentLogin = this.model.getState().currentUser.login;
             this.model.setState({
-                chatUsers: users.filter((u) => u.login !== currentLogin),
+                chatUsers: users,
             });
         } catch (error) {
             this.getErrorReason(error, "Не удалось загрузить участников чата");

@@ -67,10 +67,13 @@ export default class App {
       }))
       .use("/messenger", MessengerPage, () => {
         const state = this.model.getState();
+        const removableUsers = state.chatUsers.filter(
+          (user) => user.id !== state.currentUser.id
+        );
         return {
           chats: this.model.getFilteredChats(),
           activeChatId: state.activeChatId,
-          chatUsers: state.chatUsers,
+          chatUsers: removableUsers,
           isChatAvatarModalOpen: state.isChatAvatarModalOpen,
           avatarModalState: state.avatarModalState,
           avatarFileName: state.avatarFileName,

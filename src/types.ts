@@ -1,4 +1,5 @@
 export interface User {
+    id?: number;
     email: string;
     login: string;
     first_name: string;
@@ -111,4 +112,14 @@ export interface AppState {
     currentUser: User;
     chatUsers: ChatUserDTO[];
     isChatAvatarModalOpen: boolean;
+}
+
+export interface WSMessageDTO {
+    id: number;
+    user_id: number;
+    chat_id?: number;
+    type: string;
+    time: string;
+    content: string;
+    is_read?: boolean;
 }
